@@ -4,11 +4,36 @@ import { ref, set, update, remove, onValue, off, push, get } from 'firebase/data
 
 // ── Constants ──
 const DEFAULT_WORDS = [
-  'Pizza','Guitarra','Astronauta','Biblioteca','Volcán','Submarino','Ballet',
-  'Cactus','Faro','Tornado','Carnaval','Pirámide','Sushi','Avalancha',
-  'Telescopio','Flamenco','Arenas movedizas','Tormenta','Laberinto','Glaciar',
+  'Noé','Moisés','Sansón','David','Jonás','Salomón','Faraón','Adán','Jesús','Daniel',
+  'Pedro','Pablo','José','Josué','Samuel','Abraham','Aarón','Rut','Ester','Job','Zaqueo',
 ]
+
+const WORD_HINTS = {
+  'Adán':    'padre',
+  'Noé':     'agua',
+  'Abraham': 'viaje',
+  'Ester':   'corona',
+  'Faraón':  'río',
+  'José':    'pozo',
+  'Moisés':  'mar',
+  'Aarón':   'hermano',
+  'Sansón':  'león',
+  'David':   'rey',
+  'Salomón': 'oro',
+  'Jonás':   'tormenta',
+  'Daniel':  'oración',
+  'Pedro':   'tres',
+  'Jesús':   'hijo',
+  'Rut':     'pobreza',
+  'Pablo':   'camino',
+  'Samuel':  'voz',
+  'Job':     'viento',
+  'Zaqueo':  'monedas',
+  'Josué':   'Río',
+}
+
 const AVATARS = ['🦁','🐯','🐺','🦊','🐻','🐼','🦝','🐨','🦄','🐙']
+const DIRECTIONS = ['↻ En sentido horario', '↺ En sentido antihorario']
 
 const shuffle = a => {
   a = [...a]
@@ -31,11 +56,68 @@ const css = `
   --accent: #c084fc; --accent2: #a855f7; --glow: rgba(168,85,247,.18);
   --red: #f87171; --red-bg: rgba(248,113,113,.1);
   --green: #4ade80; --green-bg: rgba(74,222,128,.1);
+  --gold: #fbbf24; --gold-bg: rgba(251,191,36,.1);
   --r: 16px; --rs: 10px;
 }
 body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; min-height: 100dvh; overflow-x: hidden; }
-#root { max-width: 430px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; }
+
+/* ── Responsive layout ── */
+#root {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Mobile: single centered column */
+.app-shell {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* Tablet (768px+): centered card with breathing room */
+@media (min-width: 768px) {
+  body { background: var(--bg); }
+  #root { align-items: center; justify-content: flex-start; padding: 40px 24px; background: var(--bg); }
+  .app-shell {
+    max-width: 560px;
+    min-height: auto;
+    border-radius: 24px;
+    border: 1px solid var(--border2);
+    background: var(--bg2);
+    box-shadow: 0 32px 80px rgba(0,0,0,.5), 0 0 0 1px var(--border);
+    overflow: hidden;
+  }
+}
+
+/* Desktop (1100px+): two-column layout */
+@media (min-width: 1100px) {
+  #root { flex-direction: row; align-items: flex-start; justify-content: center; gap: 40px; padding: 60px 40px; min-height: 100dvh; }
+  .app-shell { max-width: 480px; flex-shrink: 0; }
+  .desktop-sidebar {
+    display: flex !important;
+    flex-direction: column;
+    gap: 20px;
+    width: 300px;
+    padding-top: 8px;
+    flex-shrink: 0;
+  }
+}
+
+.desktop-sidebar { display: none; }
+
 .screen { flex: 1; display: flex; flex-direction: column; padding: 24px 20px 36px; animation: fadeIn .22s ease; }
+
+/* Bigger text and spacing on desktop */
+@media (min-width: 1100px) {
+  .screen { padding: 32px 28px 44px; }
+  .btn.lg { font-size: 17px; padding: 18px 32px; }
+  .card { padding: 24px; }
+}
 @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes popIn  { from { opacity: 0; transform: scale(.88); }       to { opacity: 1; transform: scale(1); } }
 @keyframes pulse  { 0%,100% { box-shadow: 0 0 28px var(--glow); }     50% { box-shadow: 0 0 52px rgba(168,85,247,.4); } }
@@ -75,6 +157,8 @@ textarea { resize: none; line-height: 1.6; }
 .noise { position: fixed; inset: 0; pointer-events: none; opacity: .025; z-index: 9999;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   background-size: 200px; }
+.toggle-card { cursor: pointer; transition: opacity .15s; user-select: none; }
+.toggle-card:active { opacity: .85; transform: scale(.98); }
 `
 
 // ── QR Code ──
@@ -139,7 +223,7 @@ function ManageScreen({ words, onSave, onBack }) {
       <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 20 }}>Palabras separadas por comas. Se elige una al azar cada ronda.</p>
       <textarea value={draft} onChange={e => setDraft(e.target.value)}
         style={{ width: '100%', height: 220, padding: '14px 16px', marginBottom: 10 }}
-        placeholder="Pizza, Guitarra…" />
+        placeholder="Adán, Noé, Abraham…" />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
         <span style={{ fontSize: 13, color: 'var(--muted)' }}><span style={{ color: 'var(--accent)', fontWeight: 600 }}>{count}</span> palabras</span>
         <button className="btn btn-g" onClick={() => setDraft(DEFAULT_WORDS.join(', '))} style={{ fontSize: 12, padding: '6px 12px' }}>Restablecer</button>
@@ -163,6 +247,12 @@ function JoinScreen({ onBack, onJoined }) {
   const [code, setCode] = useState('')
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const c = params.get('join')
+    if (c) setCode(c.toUpperCase())
+  }, [])
 
   const join = async () => {
     const n = name.trim(), c = code.trim().toUpperCase()
@@ -208,7 +298,7 @@ function JoinScreen({ onBack, onJoined }) {
 }
 
 // ══════════════════════════════════════
-// HOST LOBBY  (real-time Firebase listener)
+// HOST LOBBY
 // ══════════════════════════════════════
 function HostLobby({ words, onBack }) {
   const [roomCode] = useState(genCode)
@@ -232,17 +322,40 @@ function HostLobby({ words, onBack }) {
   const startGame = async () => {
     if (players.length < 2) return
     const word = words[Math.floor(Math.random() * words.length)]
+    const hint = WORD_HINTS[word] || null
     const shuffled = shuffle([...players])
     const impIdx = Math.floor(Math.random() * shuffled.length)
+    const firstIdx = Math.floor(Math.random() * shuffled.length)
+    const direction = DIRECTIONS[Math.floor(Math.random() * DIRECTIONS.length)]
     const roles = {}
-    shuffled.forEach((p, i) => { roles[p.id] = { isImposter: i === impIdx, word, playerName: p.name, avatar: p.avatar } })
+    shuffled.forEach((p, i) => {
+      roles[p.id] = {
+        isImposter: i === impIdx,
+        word,
+        hint: i === impIdx ? hint : null,
+        playerName: p.name,
+        avatar: p.avatar,
+      }
+    })
     setShowWord(false); setShowImposter(false)
-    await update(roomRef.current, { state: 'playing', word, roles })
+    await update(roomRef.current, {
+      state: 'playing',
+      word,
+      hint,
+      roles,
+      firstPlayer: shuffled[firstIdx].name,
+      firstAvatar: shuffled[firstIdx].avatar,
+      direction,
+    })
   }
 
   const newRound = async () => {
     setShowWord(false); setShowImposter(false)
-    await update(roomRef.current, { state: 'lobby', word: null, roles: null })
+    await update(roomRef.current, { state: 'lobby', word: null, hint: null, roles: null, firstPlayer: null, direction: null })
+  }
+
+  const kickPlayer = async (pid) => {
+    await remove(ref(db, `rooms/${roomCode}/players/${pid}`))
   }
 
   const exitHost = () => {
@@ -257,30 +370,52 @@ function HostLobby({ words, onBack }) {
     const imposter = Object.values(roles).find(r => r.isImposter)
     return (
       <div className="screen">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <div><div className="tag t-gr">Juego en curso</div><h2 style={{ fontSize: 20, fontWeight: 800, marginTop: 6 }}>Vista del anfitrión</h2></div>
           <div className="room-code" style={{ fontSize: 22 }}>{roomCode}</div>
         </div>
+
+        {/* First player + direction banner */}
+        {room.firstPlayer && (
+          <div className="card" style={{ marginBottom: 14, background: 'rgba(251,191,36,.06)', border: '1px solid rgba(251,191,36,.2)', textAlign: 'center' }}>
+            <div style={{ fontSize: 11, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 6 }}>Empieza el juego</div>
+            <div style={{ fontSize: 20, fontWeight: 800, fontFamily: "'Syne',sans-serif" }}>{room.firstAvatar} {room.firstPlayer}</div>
+            <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 6 }}>{room.direction}</div>
+          </div>
+        )}
+
         <div className="card" style={{ marginBottom: 14 }}>
           <div style={{ fontSize: 12, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.07em', marginBottom: 8 }}>Palabra secreta</div>
-          <div style={{ fontSize: 24, fontWeight: 800, fontFamily: "'Syne',sans-serif", color: 'var(--accent)',
-            filter: showWord ? 'none' : 'blur(10px)', transition: 'filter .3s', userSelect: 'none' }}>{room.word}</div>
-          <button className="btn btn-g" onClick={() => setShowWord(v => !v)} style={{ marginTop: 10, fontSize: 12, padding: '6px 12px' }}>
-            {showWord ? '🙈 Ocultar' : '👁 Mostrar'}
-          </button>
+          {/* Tap to toggle word visibility */}
+          <div
+            className="toggle-card"
+            onClick={() => setShowWord(v => !v)}
+            style={{ fontSize: 24, fontWeight: 800, fontFamily: "'Syne',sans-serif", color: 'var(--accent)',
+              filter: showWord ? 'none' : 'blur(10px)', transition: 'filter .3s', userSelect: 'none' }}
+          >{room.word}</div>
+          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>
+            {showWord ? 'Toca la palabra para ocultar' : 'Toca la palabra para mostrar'}
+          </div>
         </div>
+
         <div className="card" style={{ marginBottom: 14, flex: 1, overflowY: 'auto' }}>
           <div style={{ fontSize: 12, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.07em', marginBottom: 10 }}>Jugadores ({players.length})</div>
           {players.map(p => (
             <div key={p.id} className="pill"><div className="av">{p.avatar}</div><span style={{ fontSize: 14 }}>{p.name}</span></div>
           ))}
         </div>
+
+        {/* Tap to toggle imposter */}
         {!showImposter
           ? <button className="btn btn-d full" style={{ marginBottom: 10 }} onClick={() => setShowImposter(true)}>🕵️ Revelar impostor</button>
-          : <div className="card" style={{ marginBottom: 10, background: 'rgba(248,113,113,.07)', border: '1px solid rgba(248,113,113,.2)', textAlign: 'center' }}>
-              <div style={{ color: 'var(--red)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 6 }}>El impostor era</div>
+          : <div
+              className="card toggle-card"
+              onClick={() => setShowImposter(false)}
+              style={{ marginBottom: 10, background: 'rgba(248,113,113,.07)', border: '1px solid rgba(248,113,113,.2)', textAlign: 'center' }}>
+              <div style={{ color: 'var(--red)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 6 }}>El impostor era — toca para ocultar</div>
               <div style={{ fontSize: 26, fontWeight: 800, fontFamily: "'Syne',sans-serif" }}>{imposter?.avatar} {imposter?.playerName}</div>
             </div>}
+
         <div style={{ display: 'flex', gap: 10 }}>
           <button className="btn btn-g" onClick={exitHost} style={{ flex: 1 }}>🚪 Terminar</button>
           <button className="btn btn-p" onClick={newRound} style={{ flex: 2 }}>🔄 Nueva ronda</button>
@@ -290,7 +425,7 @@ function HostLobby({ words, onBack }) {
   }
 
   // ── LOBBY ──
-  const appUrl = window.location.href
+  const appUrl = window.location.href.split('?')[0]
   return (
     <div className="screen">
       <button className="btn btn-g" onClick={exitHost} style={{ alignSelf: 'flex-start', marginBottom: 20, padding: '8px 14px', fontSize: 13 }}>← Salir</button>
@@ -313,7 +448,13 @@ function HostLobby({ words, onBack }) {
               <div key={p.id} className="pill">
                 <div className="av">{p.avatar}</div>
                 <span style={{ fontSize: 14, fontWeight: 500 }}>{p.name}</span>
-                <div className="tag t-gr" style={{ marginLeft: 'auto', fontSize: 10 }}>Listo</div>
+                <button onClick={() => kickPlayer(p.id)} style={{
+                  marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer',
+                  color: 'var(--muted)', fontSize: 16, padding: '2px 6px', borderRadius: 6, transition: 'color .15s'
+                }}
+                  onMouseEnter={e => e.target.style.color = 'var(--red)'}
+                  onMouseLeave={e => e.target.style.color = 'var(--muted)'}
+                >✕</button>
               </div>
             ))}
       </div>
@@ -325,7 +466,7 @@ function HostLobby({ words, onBack }) {
 }
 
 // ══════════════════════════════════════
-// PLAYER LOBBY  (real-time Firebase listener)
+// PLAYER LOBBY
 // ══════════════════════════════════════
 function PlayerLobby({ roomCode, playerId, playerName, onLeave }) {
   const [room, setRoom] = useState(null)
@@ -337,6 +478,9 @@ function PlayerLobby({ roomCode, playerId, playerName, onLeave }) {
     const unsub = onValue(roomRef, snap => {
       if (!snap.exists()) { onLeave(); return }
       const data = snap.val()
+      // Kicked: player no longer in players list
+      const playerList = data.players ? Object.values(data.players) : []
+      if (!playerList.find(p => p.id === playerId)) { onLeave(); return }
       if (prevStateRef.current !== data.state) {
         if (data.state === 'playing') setRevealed(false)
         if (data.state === 'lobby') setRevealed(false)
@@ -362,7 +506,7 @@ function PlayerLobby({ roomCode, playerId, playerName, onLeave }) {
   const myRole = room.roles?.[playerId] || null
   const me = players.find(p => p.id === playerId)
 
-  // Tap to reveal
+  // ── TAP TO REVEAL ──
   if (room.state === 'playing' && myRole && !revealed) {
     return (
       <div className="screen" style={{ alignItems: 'center', justifyContent: 'center' }}>
@@ -385,25 +529,25 @@ function PlayerLobby({ roomCode, playerId, playerName, onLeave }) {
     )
   }
 
-  // Role card
+  // ── ROLE CARD (tap to hide/show word or hint) ──
   if (room.state === 'playing' && myRole && revealed) {
     const imp = myRole.isImposter
     return (
-      <div className="screen" style={{ alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ width: '100%', maxWidth: 300, borderRadius: 24,
-          border: `1.5px solid ${imp ? 'rgba(248,113,113,.4)' : 'rgba(192,132,252,.4)'}`,
-          background: imp ? 'rgba(248,113,113,.08)' : 'rgba(168,85,247,.1)',
-          padding: '36px 24px', textAlign: 'center', animation: 'popIn .25s ease', marginBottom: 20 }}>
-          <div style={{ fontSize: 52, marginBottom: 14 }}>{imp ? '🕵️' : '🧠'}</div>
-          <div className={`tag ${imp ? 't-re' : 't-pu'}`} style={{ marginBottom: 16 }}>{imp ? 'EL IMPOSTOR' : 'TRIPULANTE'}</div>
-          {imp
-            ? <p style={{ fontSize: 15, color: 'var(--muted)', lineHeight: 1.7 }}>No conoces la palabra.<br />Finge. No te descubran.</p>
-            : <>
-                <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 10 }}>Tu palabra secreta es</p>
-                <div style={{ fontSize: 28, fontWeight: 800, fontFamily: "'Syne',sans-serif", color: 'var(--accent)' }}>{myRole.word}</div>
-                <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 12, lineHeight: 1.5 }}>¡Da pistas sin revelar la palabra!</p>
-              </>}
-        </div>
+      <div className="screen" style={{ alignItems: 'center', justifyContent: 'center', gap: 16 }}>
+
+        {/* First player + direction */}
+        {room.firstPlayer && (
+          <div className="card" style={{ width: '100%', background: 'rgba(251,191,36,.06)', border: '1px solid rgba(251,191,36,.2)', textAlign: 'center', padding: '14px 16px' }}>
+            <div style={{ fontSize: 11, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 4 }}>Empieza el juego</div>
+            <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Syne',sans-serif" }}>{room.firstAvatar} {room.firstPlayer}</div>
+            <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>{room.direction}</div>
+          </div>
+        )}
+
+        {/* Role card — tap to hide */}
+        <RoleCard imp={imp} myRole={myRole} />
+
+        {/* Players in room */}
         <div className="card" style={{ width: '100%' }}>
           <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.07em', marginBottom: 10 }}>
             Sala {roomCode} — {players.length} jugadores
@@ -418,12 +562,12 @@ function PlayerLobby({ roomCode, playerId, playerName, onLeave }) {
             ))}
           </div>
         </div>
-        <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 16, textAlign: 'center' }}>El anfitrión revelará al impostor al final</p>
+        <p style={{ color: 'var(--muted)', fontSize: 12, textAlign: 'center' }}>El anfitrión revelará al impostor al final</p>
       </div>
     )
   }
 
-  // Waiting room
+  // ── WAITING ROOM ──
   return (
     <div className="screen">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
@@ -460,6 +604,55 @@ function PlayerLobby({ roomCode, playerId, playerName, onLeave }) {
   )
 }
 
+// ── Role Card with tap-to-hide ──
+function RoleCard({ imp, myRole }) {
+  const [hidden, setHidden] = useState(false)
+
+  return (
+    <div
+      className="toggle-card"
+      onClick={() => setHidden(v => !v)}
+      style={{ width: '100%', maxWidth: 300, borderRadius: 24,
+        border: `1.5px solid ${imp ? 'rgba(248,113,113,.4)' : 'rgba(192,132,252,.4)'}`,
+        background: imp ? 'rgba(248,113,113,.08)' : 'rgba(168,85,247,.1)',
+        padding: '28px 24px', textAlign: 'center', animation: 'popIn .25s ease' }}>
+
+      {hidden ? (
+        <>
+          <div style={{ fontSize: 36, marginBottom: 10 }}>🙈</div>
+          <div style={{ fontSize: 14, color: 'var(--muted)' }}>Toca para ver tu rol</div>
+        </>
+      ) : (
+        <>
+          <div style={{ fontSize: 48, marginBottom: 12 }}>{imp ? '🕵️' : '🧠'}</div>
+          <div className={`tag ${imp ? 't-re' : 't-pu'}`} style={{ marginBottom: 14 }}>{imp ? 'EL IMPOSTOR' : 'TRIPULANTE'}</div>
+          {imp ? (
+            <>
+              <p style={{ fontSize: 14, color: 'var(--muted)', lineHeight: 1.7, marginBottom: myRole.hint ? 16 : 0 }}>
+                No conoces la palabra.<br />Finge. No te descubran.
+              </p>
+              {myRole.hint && (
+                <div style={{ background: 'rgba(248,113,113,.08)', border: '1px solid rgba(248,113,113,.2)', borderRadius: 12, padding: '12px 16px' }}>
+                  <div style={{ fontSize: 10, color: 'var(--red)', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 6 }}>Tu pista secreta</div>
+                  <div style={{ fontSize: 26, fontWeight: 800, fontFamily: "'Syne',sans-serif", color: 'var(--red)' }}>{myRole.hint}</div>
+                  <p style={{ fontSize: 11, color: 'var(--muted)', marginTop: 6, lineHeight: 1.4 }}>Úsala con cuidado para camuflarte</p>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 10 }}>Tu palabra secreta es</p>
+              <div style={{ fontSize: 28, fontWeight: 800, fontFamily: "'Syne',sans-serif", color: 'var(--accent)' }}>{myRole.word}</div>
+              <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 10, lineHeight: 1.5 }}>¡Da pistas sin revelar la palabra!</p>
+            </>
+          )}
+          <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 14, opacity: .6 }}>Toca para ocultar</div>
+        </>
+      )}
+    </div>
+  )
+}
+
 // ══════════════════════════════════════
 // ROOT APP
 // ══════════════════════════════════════
@@ -468,7 +661,6 @@ export default function App() {
   const [words, setWords] = useState(DEFAULT_WORDS)
   const [joined, setJoined] = useState(null)
 
-  // Auto-join from QR code URL param
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const code = params.get('join')
@@ -479,11 +671,49 @@ export default function App() {
     <>
       <style>{css}</style>
       <div className="noise" aria-hidden />
-      {screen === 'home'   && <HomeScreen wordCount={words.length} onHost={() => setScreen('host')} onJoin={() => setScreen('join')} onManage={() => setScreen('manage')} />}
-      {screen === 'manage' && <ManageScreen words={words} onSave={w => setWords(w)} onBack={() => setScreen('home')} />}
-      {screen === 'host'   && <HostLobby words={words} onBack={() => setScreen('home')} />}
-      {screen === 'join' && !joined && <JoinScreen onBack={() => setScreen('home')} onJoined={info => setJoined(info)} />}
-      {screen === 'join' && joined  && <PlayerLobby roomCode={joined.roomCode} playerId={joined.playerId} playerName={joined.playerName} onLeave={() => { setJoined(null); setScreen('home') }} />}
+
+      {/* Desktop sidebar — only visible on wide screens */}
+      <div className="desktop-sidebar">
+        <div style={{ paddingTop: 12 }}>
+          <h1 style={{ fontSize: 48, fontWeight: 800, lineHeight: 1.1, letterSpacing: '-.02em', fontFamily: "'Syne',sans-serif", color: 'var(--text)' }}>
+            El<br /><span style={{ color: 'var(--accent)' }}>Impostor</span>
+          </h1>
+          <p style={{ color: 'var(--muted)', marginTop: 14, fontSize: 15, lineHeight: 1.7 }}>
+            Todos reciben una palabra secreta… menos el impostor. ¿Podrá pasar desapercibido?
+          </p>
+        </div>
+        <div style={{ borderTop: '1px solid var(--border)', paddingTop: 20 }}>
+          <div style={{ fontSize: 12, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 14 }}>Cómo jugar</div>
+          {[
+            ['🎮', 'El anfitrión crea una sala y comparte el código QR'],
+            ['📱', 'Cada jugador abre la app y entra con el código'],
+            ['👆', 'Toca tu tarjeta para ver tu rol en privado'],
+            ['🕵️', 'Debate y vota — ¿quién es el impostor?'],
+          ].map(([ic, txt]) => (
+            <div key={txt} style={{ display: 'flex', gap: 12, marginBottom: 14, alignItems: 'flex-start' }}>
+              <span style={{ fontSize: 18, flexShrink: 0, marginTop: 1 }}>{ic}</span>
+              <span style={{ fontSize: 14, color: 'var(--muted)', lineHeight: 1.6 }}>{txt}</span>
+            </div>
+          ))}
+        </div>
+        <div style={{ borderTop: '1px solid var(--border)', paddingTop: 20 }}>
+          <div style={{ fontSize: 12, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 10 }}>Personajes bíblicos</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {DEFAULT_WORDS.map(w => (
+              <span key={w} style={{ fontSize: 12, background: 'var(--bg3)', border: '1px solid var(--border2)', borderRadius: 6, padding: '3px 8px', color: 'var(--muted)' }}>{w}</span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Main app panel */}
+      <div className="app-shell">
+        {screen === 'home'   && <HomeScreen wordCount={words.length} onHost={() => setScreen('host')} onJoin={() => setScreen('join')} onManage={() => setScreen('manage')} />}
+        {screen === 'manage' && <ManageScreen words={words} onSave={w => setWords(w)} onBack={() => setScreen('home')} />}
+        {screen === 'host'   && <HostLobby words={words} onBack={() => setScreen('home')} />}
+        {screen === 'join' && !joined && <JoinScreen onBack={() => setScreen('home')} onJoined={info => setJoined(info)} />}
+        {screen === 'join' && joined  && <PlayerLobby roomCode={joined.roomCode} playerId={joined.playerId} playerName={joined.playerName} onLeave={() => { setJoined(null); setScreen('home') }} />}
+      </div>
     </>
   )
 }
