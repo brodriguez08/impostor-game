@@ -660,6 +660,7 @@ export default function App() {
   const [screen, setScreen] = useState('home')
   const [words, setWords] = useState(DEFAULT_WORDS)
   const [joined, setJoined] = useState(null)
+  const [showWordList, setShowWordList] = useState(false)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -697,12 +698,26 @@ export default function App() {
           ))}
         </div>
         <div style={{ borderTop: '1px solid var(--border)', paddingTop: 20 }}>
-          <div style={{ fontSize: 12, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 10 }}>Personajes bíblicos</div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {DEFAULT_WORDS.map(w => (
-              <span key={w} style={{ fontSize: 12, background: 'var(--bg3)', border: '1px solid var(--border2)', borderRadius: 6, padding: '3px 8px', color: 'var(--muted)' }}>{w}</span>
-            ))}
-          </div>
+          <button
+            onClick={() => setShowWordList(v => !v)}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%',
+              background: 'none', border: 'none', cursor: 'pointer', padding: 0, marginBottom: showWordList ? 12 : 0 }}
+          >
+            <div style={{ fontSize: 12, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.08em' }}>
+              Personajes bíblicos
+            </div>
+            <span style={{ fontSize: 16, color: 'var(--muted)', transition: 'transform .2s',
+              transform: showWordList ? 'rotate(180deg)' : 'rotate(0deg)', display: 'inline-block' }}>
+              ▾
+            </span>
+          </button>
+          {showWordList && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, animation: 'fadeIn .15s ease' }}>
+              {words.map(w => (
+                <span key={w} style={{ fontSize: 12, background: 'var(--bg3)', border: '1px solid var(--border2)', borderRadius: 6, padding: '3px 8px', color: 'var(--muted)' }}>{w}</span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
